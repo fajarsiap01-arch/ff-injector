@@ -1,0 +1,15 @@
+#pragma once
+#include <cstdint>
+
+struct Vec3 { float x, y, z; };
+
+extern int g_fd;
+extern uintptr_t g_base;
+
+extern const uintptr_t OFF_PM;
+extern const uintptr_t OFF_LP;
+extern const uintptr_t OFF_EL;
+extern const uintptr_t OFF_HEAD;
+extern const uintptr_t OFF_POS;
+
+void start_antiban_loop(int pid);
