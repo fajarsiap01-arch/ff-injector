@@ -65,6 +65,103 @@ jobs:
         with:
           gradle-version: 8.5
 
+      - name: Auto-patch Gradle files
+        run: |
+          set -e
+
+          # 1. settings.gradle: paksa PREFER_SETTINGS biar gak bentrok sama allprojects
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "ff-injector"
+          include ':app'
+          EOF
+
+          # 2. build.gradle root: buang allprojects, sisain buildscript + clean
+          cat > build.gradle <<'EOF'
+          buildscript {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+              dependencies {
+                  classpath 'com.android.tools.build:gradle:8.2.2'
+              }
+          }
+          tasks.register("clean", Delete) {
+              delete rootProject.buildDir
+          }
+          EOF
+
+          # 3. gradle.properties: pastiin ada setting wajib
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          EOF
+
+          # 4. app/build.gradle: tulis ulang biar pastiin path native & jniLibs bener
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.example.ffinjector'
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId "com.example.ffinjector"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+
+              buildTypes {
+                  debug {
+                      minifyEnabled false
+                  }
+                  release {
+                      minifyEnabled false
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+
+              sourceSets {
+                  main {
+                      jniLibs.srcDirs = ['src/main/jniLibs']
+                  }
+              }
+          }
+
+          dependencies {
+          }
+          EOF
+
+          echo "=== settings.gradle ==="
+          cat settings.gradle
+          echo "=== build.gradle ==="
+          cat build.gradle
+          echo "=== app/build.gradle ==="
+          cat app/build.gradle
+
       - name: Locate and build native library
         run: |
           set -e
@@ -78,25 +175,22 @@ jobs:
           echo "JNI_DIR=$JNI_DIR"
           cd "$JNI_DIR"
 
-          # pastikan Application.mk ada di folder yang sama; kalau belum, tulis runtime
-          if [ ! -f Application.mk ]; then
-            cat > Application.mk <<'EOF'
+          cat > Application.mk <<'EOF'
           APP_ABI := arm64-v8a armeabi-v7a
           APP_PLATFORM := android-24
           APP_STL := c++_shared
           APP_CPPFLAGS := -O2 -fvisibility=hidden -std=c++17
           EOF
-          fi
 
-          # paksa Android.mk minimal punya -lc++_shared dan -llog
-          if ! grep -q "c++_shared" Android.mk; then
-            sed -i 's|LOCAL_LDLIBS :=.*|LOCAL_LDLIBS := -llog -lc++_shared|' Android.mk || true
-          fi
-
-          echo "=== Application.mk ==="
-          cat Application.mk
-          echo "=== Android.mk ==="
-          cat Android.mk
+          cat > Android.mk <<'EOF'
+          LOCAL_PATH := $(call my-dir)
+          include $(CLEAR_VARS)
+          LOCAL_MODULE := injector
+          LOCAL_SRC_FILES := injector.cpp antiban.cpp
+          LOCAL_LDLIBS := -llog -lc++_shared
+          LOCAL_CPPFLAGS := -std=c++17
+          include $(BUILD_SHARED_LIBRARY)
+          EOF
 
           ndk-build \
             NDK_PROJECT_PATH=. \
