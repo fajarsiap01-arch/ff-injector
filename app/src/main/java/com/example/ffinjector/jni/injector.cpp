@@ -18,18 +18,11 @@
 int g_fd = -1;
 uintptr_t g_base = 0;
 
-// Default fallback — di-override runtime dari /sdcard/ff_offsets.txt
 uintptr_t OFF_PM   = 0x0;
 uintptr_t OFF_LP   = 0x0;
 uintptr_t OFF_EL   = 0x0;
 uintptr_t OFF_HEAD = 0x0;
 uintptr_t OFF_POS  = 0x0;
-
-static std::atomic<bool> g_active{false};
-static std::atomic<bool> g_trigger_held{false};
-
-void set_active(bool on) { g_active.store(on); }
-void set_trigger(bool held) { g_trigger_held.store(held); }
 
 static inline long sys_pread(int fd, void* buf, size_t n, off_t off) {
     return syscall(SYS_pread64, fd, buf, n, off);
@@ -59,8 +52,6 @@ static uintptr_t find_base(int pid) {
     return b;
 }
 
-// ===== Load offset dari /sdcard/ff_offsets.txt =====
-// Format satu baris: 0xPM 0xLP 0xEL 0xHEAD 0xPOS
 static bool load_offsets() {
     FILE* f = fopen("/sdcard/ff_offsets.txt", "r");
     if (!f) {
@@ -76,25 +67,21 @@ static bool load_offsets() {
     }
     OFF_PM = pm; OFF_LP = lp; OFF_EL = el; OFF_HEAD = hd; OFF_POS = pos;
     LOGI("offsets loaded: PM=%lx LP=%lx EL=%lx HEAD=%lx POS=%lx",
-         OFF_PM, OFF_LP, OFF_EL, OFF_HEAD, OFF_POS);
+         (unsigned long)OFF_PM, (unsigned long)OFF_LP, (unsigned long)OFF_EL,
+         (unsigned long)OFF_HEAD, (unsigned long)OFF_POS);
     return true;
 }
 
-// ===== Probe alamat valid biar gak crash baca 0 =====
 static bool is_valid_ptr(uintptr_t p) {
-    return p > 0x10000000ULL && p < 0x7FFFFFFFFFFFULL && (p & 7) == 0;
+    return p > (uintptr_t)0x10000000ULL && (p & 7) == 0;
 }
 
-// ===== Cari LocalPlayer / EnemyList dengan fallback scan =====
-// Kalau OFF_PM/LP/EL belum di-set, cari lewat pola sederhana di heap pointer
 static uintptr_t try_resolve_pm() {
     if (OFF_PM) {
         uintptr_t pm = 0;
         sys_pread(g_fd, &pm, sizeof(pm), g_base + OFF_PM);
         if (is_valid_ptr(pm)) return pm;
     }
-    // fallback: scan memory sekitar base untuk pointer valid pertama yg nunjuk ke struktur
-    // (dipakai cuma buat debug/log; production pake offset hasil dump)
     return 0;
 }
 
@@ -102,18 +89,16 @@ static void aimlock_loop(int pid) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     srand((unsigned)ts.tv_nsec ^ (unsigned)getpid());
-    g_active.store(true);
+    set_active(true);
 
     float cur_yaw = 0, cur_pitch = 0;
     bool cur_init = false;
     int fail_count = 0;
 
     while (true) {
-        if (!g_active.load()) { sys_ns(50000000); continue; }
-
         uintptr_t pm = try_resolve_pm();
         if (!pm) {
-            if (++fail_count % 50 == 1) LOGI("PM unresolved (offset 0x%lx)", OFF_PM);
+            if (++fail_count % 50 == 1) LOGI("PM unresolved (offset 0x%lx)", (unsigned long)OFF_PM);
             sys_ns(20000000); continue;
         }
         fail_count = 0;
@@ -170,7 +155,7 @@ static void aimlock_loop(int pid) {
         sys_pwrite(g_fd, &out_yaw,   sizeof(out_yaw),   lp + 0x1A0);
         sys_pwrite(g_fd, &out_pitch, sizeof(out_pitch), lp + 0x1A4);
 
-        sys_ns((12000000 + rand() % 30000000)); // 12-42ms
+        sys_ns((12000000 + rand() % 30000000));
     }
 }
 
@@ -183,7 +168,7 @@ Java_com_example_ffinjector_Injector_start(JNIEnv*, jobject, jint pid) {
     g_base = find_base(pid);
     if (!g_base) { LOGI("libil2cpp not found"); return; }
     load_offsets();
-    LOGI("started pid=%d base=%lx", pid, g_base);
+    LOGI("started pid=%d base=%lx", pid, (unsigned long)g_base);
     std::thread(aimlock_loop, (int)pid).detach();
 }
 
