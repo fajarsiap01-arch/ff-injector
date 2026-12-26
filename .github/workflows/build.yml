@@ -76,10 +76,6 @@ jobs:
           fi
           JNI_DIR=$(dirname "$MK")
           echo "JNI_DIR=$JNI_DIR"
-          echo "=== isi JNI_DIR ==="
-          ls -la "$JNI_DIR"
-          echo "=== isi Android.mk ==="
-          cat "$MK"
           cd "$JNI_DIR"
           ndk-build NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=./Android.mk -j$(nproc) V=1
 
