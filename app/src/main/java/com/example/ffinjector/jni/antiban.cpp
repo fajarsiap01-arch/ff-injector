@@ -82,7 +82,7 @@ static void init_profile() {
 static void hardened_loop(int pid) {
     init_seed();
     init_profile();
-    g_active.store(true); // auto aktif setelah inject
+    g_active.store(true);
 
     float cur_yaw = 0, cur_pitch = 0;
     bool cur_init = false;
