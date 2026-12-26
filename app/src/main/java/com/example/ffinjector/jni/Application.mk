@@ -1,4 +1,4 @@
 APP_ABI := arm64-v8a armeabi-v7a
 APP_PLATFORM := android-24
 APP_STL := c++_shared
-APP_CPPFLAGS := -O2 -fvisibility=hidden
+APP_CPPFLAGS := -O2 -fvisibility=hidden -std=c++17
